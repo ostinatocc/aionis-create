@@ -32,6 +32,9 @@ const DEFAULT_REPO = "https://github.com/ostinatocc/Aionis.git";
 const DEFAULT_DIR = "Aionis";
 const DEFAULT_CLAUDE_CODE_BASE_URL = "http://127.0.0.1:3101";
 const MIN_NODE_VERSION = "22.5.0";
+const ZVEC_PACKAGE = "@zvec/zvec";
+const ZVEC_VERSION = "0.5.0";
+const ZVEC_PACKAGE_SPEC = `${ZVEC_PACKAGE}@${ZVEC_VERSION}`;
 const require = createRequire(import.meta.url);
 
 function usage(): string {
@@ -389,7 +392,7 @@ export function createInstallPlan(options: CreateAionisOptions): string[] {
       ? "print AIFS file-surface setup commands"
       : "skip AIFS file surface",
     options.withZvecAnn
-      ? `enable Zvec ANN sidecar${options.zvecPath ? ` at ${options.zvecPath}` : ""}`
+      ? `install and verify Zvec ANN sidecar${options.zvecPath ? ` at ${options.zvecPath}` : ""}`
       : "skip Zvec ANN sidecar",
     options.skipQuickstart || !quickstart ? "skip verification flow" : `npm run -s ${quickstart}`,
     options.withClaudeCode
@@ -514,21 +517,46 @@ function zvecCompletionLines(targetDir: string, zvecPath: string | null | undefi
   ];
 }
 
-function ensureZvecAvailable(targetDir: string): void {
+export function createZvecRepairInstallCommand(): {
+  command: string;
+  args: string[];
+} {
+  return {
+    command: "npm",
+    args: ["install", "--save-optional", ZVEC_PACKAGE_SPEC],
+  };
+}
+
+function checkZvecAvailable(targetDir: string): { ok: boolean; detail: string } {
   const result = spawnSync(
     process.execPath,
-    ["--input-type=module", "-e", "await import('@zvec/zvec');"],
+    ["--input-type=module", "-e", `await import(${JSON.stringify(ZVEC_PACKAGE)});`],
     {
       cwd: targetDir,
       stdio: "pipe",
       encoding: "utf8",
     },
   );
-  if (result.status !== 0) {
-    const detail = (result.stderr || result.stdout || "").trim();
+  return {
+    ok: result.status === 0,
+    detail: (result.stderr || result.stdout || result.error?.message || "").trim(),
+  };
+}
+
+export function ensureZvecAvailable(targetDir: string): void {
+  const initial = checkZvecAvailable(targetDir);
+  if (initial.ok) return;
+
+  process.stdout.write(`Zvec ANN was requested. Installing ${ZVEC_PACKAGE_SPEC} in the Runtime directory...\n`);
+  const repair = createZvecRepairInstallCommand();
+  run(repair.command, repair.args, targetDir);
+
+  const repaired = checkZvecAvailable(targetDir);
+  if (!repaired.ok) {
+    const detail = repaired.detail || initial.detail;
     throw new Error([
-      "Zvec ANN was requested, but @zvec/zvec is not importable from the installed Runtime.",
-      "Install support may be unavailable on this platform, or optional dependency installation failed.",
+      "Zvec ANN was requested, but @zvec/zvec is not importable from the installed Runtime after explicit install.",
+      "Install support may be unavailable on this platform, or the native Zvec package did not publish a compatible artifact.",
       "Rerun without --with-zvec-ann, or install @zvec/zvec in the Runtime directory and retry.",
       detail ? `Cause: ${detail}` : "",
     ].filter(Boolean).join(os.EOL));

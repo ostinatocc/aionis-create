@@ -64,6 +64,17 @@ cd .aionis-runtime
 npm run -s lite:start
 ```
 
+Install Runtime with the optional local Zvec ANN candidate index:
+
+```bash
+npx @aionis/create@latest .aionis-runtime --with-zvec-ann
+```
+
+When `--with-zvec-ann` is set, the installer writes the Runtime ANN env,
+installs `@zvec/zvec@0.5.0` in the Runtime directory, verifies that it can be
+imported, and leaves SQLite as the Runtime fact source. If the native package is
+not available for the current platform, rerun without `--with-zvec-ann`.
+
 Install Runtime and include AIFS file-surface setup commands in the completion output:
 
 ```bash

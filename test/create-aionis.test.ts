@@ -8,6 +8,7 @@ import {
   createClaudeCodeInstallCommand,
   createCompletionMessage,
   createInstallPlan,
+  createZvecRepairInstallCommand,
   defaultEmbeddingProvider,
   isCliEntrypoint,
   parseCreateAionisArgs,
@@ -315,6 +316,32 @@ test("@aionis/create install plan can include AIFS", () => {
     "skip verification flow",
     `skip Claude Code hooks`,
   ]);
+});
+
+test("@aionis/create install plan treats Zvec as an installed and verified optional sidecar", () => {
+  const plan = createInstallPlan(parseCreateAionisArgs([
+    "--with-zvec-ann",
+    "--zvec-path",
+    ".aionis/zvec-ann",
+    "--skip-quickstart",
+  ]));
+
+  assert.deepEqual(plan, [
+    "clone https://github.com/ostinatocc/Aionis.git -> Aionis",
+    "npm install",
+    "npm run -s build",
+    "skip AIFS file surface",
+    "install and verify Zvec ANN sidecar at .aionis/zvec-ann",
+    "skip verification flow",
+    `skip Claude Code hooks`,
+  ]);
+});
+
+test("@aionis/create uses an explicit Zvec repair install command after optional dependency misses", () => {
+  assert.deepEqual(createZvecRepairInstallCommand(), {
+    command: "npm",
+    args: ["install", "--save-optional", "@zvec/zvec@0.5.0"],
+  });
 });
 
 test("@aionis/create plans and builds Claude Code lifecycle hook command", () => {
