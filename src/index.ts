@@ -523,7 +523,17 @@ export function createZvecRepairInstallCommand(): {
 } {
   return {
     command: "npm",
-    args: ["install", "--save-optional", ZVEC_PACKAGE_SPEC],
+    args: ["install", "--save", ZVEC_PACKAGE_SPEC],
+  };
+}
+
+export function createZvecRepairCleanupCommand(): {
+  command: string;
+  args: string[];
+} {
+  return {
+    command: "npm",
+    args: ["uninstall", ZVEC_PACKAGE],
   };
 }
 
@@ -548,6 +558,8 @@ export function ensureZvecAvailable(targetDir: string): void {
   if (initial.ok) return;
 
   process.stdout.write(`Zvec ANN was requested. Installing ${ZVEC_PACKAGE_SPEC} in the Runtime directory...\n`);
+  const cleanup = createZvecRepairCleanupCommand();
+  run(cleanup.command, cleanup.args, targetDir);
   const repair = createZvecRepairInstallCommand();
   run(repair.command, repair.args, targetDir);
 

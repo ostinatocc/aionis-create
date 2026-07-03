@@ -8,6 +8,7 @@ import {
   createClaudeCodeInstallCommand,
   createCompletionMessage,
   createInstallPlan,
+  createZvecRepairCleanupCommand,
   createZvecRepairInstallCommand,
   defaultEmbeddingProvider,
   isCliEntrypoint,
@@ -338,9 +339,13 @@ test("@aionis/create install plan treats Zvec as an installed and verified optio
 });
 
 test("@aionis/create uses an explicit Zvec repair install command after optional dependency misses", () => {
+  assert.deepEqual(createZvecRepairCleanupCommand(), {
+    command: "npm",
+    args: ["uninstall", "@zvec/zvec"],
+  });
   assert.deepEqual(createZvecRepairInstallCommand(), {
     command: "npm",
-    args: ["install", "--save-optional", "@zvec/zvec@0.5.0"],
+    args: ["install", "--save", "@zvec/zvec@0.5.0"],
   });
 });
 
