@@ -75,6 +75,17 @@ installs `@zvec/zvec@0.5.0` in the Runtime directory, verifies that it can be
 imported, and leaves SQLite as the Runtime fact source. If the native package is
 not available for the current platform, rerun without `--with-zvec-ann`.
 
+Install Runtime with the local full profile:
+
+```bash
+npx @aionis/create@latest .aionis-runtime --profile full-local
+```
+
+`--profile full-local` composes existing local integration options. It enables
+AIFS setup guidance and the Zvec ANN candidate index. It does not install
+Claude Code hooks or Substrate unless you choose those advanced integrations
+separately.
+
 Install Runtime and include AIFS file-surface setup commands in the completion output:
 
 ```bash

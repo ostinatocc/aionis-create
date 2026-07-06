@@ -26,6 +26,7 @@ test("@aionis/create parses defaults for the one-command installer", () => {
   assert.equal(options.repo, "https://github.com/ostinatocc/Aionis.git");
   assert.equal(options.provider, "none");
   assert.equal(options.quickstart, "none");
+  assert.equal(options.profile, "core");
   assert.equal(options.skipInstall, false);
   assert.equal(options.skipQuickstart, false);
   assert.equal(options.withAifs, false);
@@ -37,6 +38,26 @@ test("@aionis/create parses defaults for the one-command installer", () => {
   assert.equal(options.claudeCodeScopeFrom, "workspace");
   assert.equal(options.claudeCodeMcpName, "aionis-local");
   assert.equal(options.claudeCodeSkipMcp, false);
+});
+
+test("@aionis/create full-local profile composes existing local integration flags", () => {
+  const options = parseCreateAionisArgs([".aionis-runtime", "--profile", "full-local"]);
+
+  assert.equal(options.dir, ".aionis-runtime");
+  assert.equal(options.profile, "full-local");
+  assert.equal(options.withAifs, true);
+  assert.equal(options.withZvecAnn, true);
+  assert.equal(options.withClaudeCode, false);
+  assert.deepEqual(createInstallPlan(options), [
+    "clone https://github.com/ostinatocc/Aionis.git -> .aionis-runtime",
+    "npm install",
+    "npm run -s build",
+    "print AIFS file-surface setup commands",
+    "install and verify Zvec ANN sidecar",
+    "skip verification flow",
+    `skip Claude Code hooks`,
+  ]);
+  assert.throws(() => parseCreateAionisArgs(["--profile", "everything"]), /Unsupported install profile/);
 });
 
 test("@aionis/create selects embedding provider from explicit env or available keys", () => {

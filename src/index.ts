@@ -7,6 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 export type AionisQuickstart = "sdk" | "http" | "multi-agent" | "none";
+export type AionisCreateProfile = "core" | "full-local";
 
 export type CreateAionisOptions = {
   dir: string;
@@ -15,6 +16,7 @@ export type CreateAionisOptions = {
   provider: string;
   apiKey: string | null;
   quickstart: AionisQuickstart;
+  profile: AionisCreateProfile;
   skipInstall: boolean;
   skipQuickstart: boolean;
   withAifs: boolean;
@@ -48,6 +50,8 @@ Options:
   --provider <name>         Embedding provider. Defaults to EMBEDDING_PROVIDER, a detected key, or none.
   --api-key <key>           Provider API key. Prefer env vars for shell history safety.
   --quickstart <name>       Advanced: sdk, http, multi-agent, or none. Defaults to none.
+  --profile <core|full-local>
+                            Install profile. Defaults to core. full-local enables AIFS guidance and Zvec ANN.
   --with-aifs               Print @aionis/aifs file-surface setup commands.
   --with-zvec-ann           Enable optional Zvec ANN candidate sidecar in Runtime .env.
   --zvec-path <path>        Optional Zvec index path. Defaults to Runtime's SQLite-derived path.
@@ -66,6 +70,7 @@ Options:
 
 Common commands:
   npx @aionis/create
+  npx @aionis/create .aionis-runtime --profile full-local
   OPENAI_API_KEY=... npx @aionis/create my-aionis --provider openai
   DASHSCOPE_API_KEY=... npx @aionis/create my-aionis --provider dashscope
   npx @aionis/create .aionis-runtime --with-claude-code --claude-code-dir .
@@ -115,6 +120,11 @@ function parseQuickstart(value: string): AionisQuickstart {
   throw new Error(`Unsupported quickstart "${value}". Use sdk, http, multi-agent, or none.`);
 }
 
+function parseCreateProfile(value: string): AionisCreateProfile {
+  if (value === "core" || value === "full-local") return value;
+  throw new Error(`Unsupported install profile "${value}". Use core or full-local.`);
+}
+
 function parseClaudeCodeScopeFrom(value: string): CreateAionisOptions["claudeCodeScopeFrom"] {
   if (value === "workspace" || value === "git" || value === "cwd" || value === "none") return value;
   throw new Error(`Unsupported Claude Code scope source "${value}". Use workspace, git, cwd, or none.`);
@@ -127,6 +137,7 @@ export function parseCreateAionisArgs(argv: string[], env: NodeJS.ProcessEnv = p
   let provider = defaultEmbeddingProvider(env);
   let apiKey: string | null = null;
   let quickstart: AionisQuickstart = "none";
+  let profile: AionisCreateProfile = "core";
   let skipInstall = false;
   let skipQuickstart = false;
   let withAifs = false;
@@ -175,6 +186,11 @@ export function parseCreateAionisArgs(argv: string[], env: NodeJS.ProcessEnv = p
     }
     if (arg === "--quickstart") {
       quickstart = parseQuickstart(readFlagValue(argv, i, arg));
+      i += 1;
+      continue;
+    }
+    if (arg === "--profile") {
+      profile = parseCreateProfile(readFlagValue(argv, i, arg));
       i += 1;
       continue;
     }
@@ -234,6 +250,11 @@ export function parseCreateAionisArgs(argv: string[], env: NodeJS.ProcessEnv = p
     positionalDirSet = true;
   }
 
+  if (profile === "full-local") {
+    withAifs = true;
+    withZvecAnn = true;
+  }
+
   return {
     dir,
     repo,
@@ -241,6 +262,7 @@ export function parseCreateAionisArgs(argv: string[], env: NodeJS.ProcessEnv = p
     provider,
     apiKey,
     quickstart,
+    profile,
     skipInstall,
     skipQuickstart,
     withAifs,
