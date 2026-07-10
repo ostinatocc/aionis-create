@@ -32,6 +32,7 @@ export type CreateAionisOptions = {
 
 const DEFAULT_REPO = "https://github.com/ostinatocc/Aionis.git";
 const DEFAULT_DIR = "Aionis";
+export const DEFAULT_RUNTIME_REF = "v0.3.3";
 const DEFAULT_CLAUDE_CODE_BASE_URL = "http://127.0.0.1:3101";
 const MIN_NODE_VERSION = "22.5.0";
 const ZVEC_PACKAGE = "@zvec/zvec";
@@ -46,7 +47,7 @@ function usage(): string {
 Options:
   --dir <path>              Install directory. Defaults to ./Aionis.
   --repo <url>              Runtime git repo. Defaults to ${DEFAULT_REPO}
-  --branch <name>           Git branch or tag to clone.
+  --branch <name>           Git branch or tag to clone. Defaults to ${DEFAULT_RUNTIME_REF}; use main explicitly for development.
   --provider <name>         Embedding provider. Defaults to EMBEDDING_PROVIDER, a detected key, or none.
   --api-key <key>           Provider API key. Prefer env vars for shell history safety.
   --quickstart <name>       Advanced: sdk, http, multi-agent, or none. Defaults to none.
@@ -133,7 +134,7 @@ function parseClaudeCodeScopeFrom(value: string): CreateAionisOptions["claudeCod
 export function parseCreateAionisArgs(argv: string[], env: NodeJS.ProcessEnv = process.env): CreateAionisOptions {
   let dir = DEFAULT_DIR;
   let repo = DEFAULT_REPO;
-  let branch: string | null = null;
+  let branch: string | null = DEFAULT_RUNTIME_REF;
   let provider = defaultEmbeddingProvider(env);
   let apiKey: string | null = null;
   let quickstart: AionisQuickstart = "none";
@@ -407,7 +408,7 @@ export function quickstartRunEnv(
 export function createInstallPlan(options: CreateAionisOptions): string[] {
   const quickstart = quickstartScriptName(options.quickstart);
   return [
-    `clone ${options.repo} -> ${options.dir}`,
+    `clone ${options.repo}${options.branch ? ` @ ${options.branch}` : ""} -> ${options.dir}`,
     options.skipInstall ? "skip npm install" : "npm install",
     options.skipInstall ? "skip Runtime build" : "npm run -s build",
     options.withAifs
@@ -421,6 +422,13 @@ export function createInstallPlan(options: CreateAionisOptions): string[] {
       ? `install Claude Code hooks in ${options.claudeCodeDir ?? process.cwd()} -> ${options.claudeCodeBaseUrl}`
       : "skip Claude Code hooks",
   ];
+}
+
+export function createRuntimeCloneArgs(options: CreateAionisOptions, targetDir: string): string[] {
+  const cloneArgs = ["clone", "--depth", "1"];
+  if (options.branch) cloneArgs.push("--branch", options.branch);
+  cloneArgs.push(options.repo, targetDir);
+  return cloneArgs;
 }
 
 export function createClaudeCodeInstallCommand(options: CreateAionisOptions, cwd = process.cwd()): {
@@ -623,10 +631,7 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
     process.stdout.write(`- ${step}\n`);
   }
 
-  const cloneArgs = ["clone", "--depth", "1"];
-  if (options.branch) cloneArgs.push("--branch", options.branch);
-  cloneArgs.push(options.repo, targetDir);
-  run("git", cloneArgs, null);
+  run("git", createRuntimeCloneArgs(options, targetDir), null);
 
   const { providerKey, apiKey } = writeRuntimeEnv(targetDir, options);
 
