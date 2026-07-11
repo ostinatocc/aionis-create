@@ -5,9 +5,11 @@ import path from "node:path";
 import test from "node:test";
 import { pathToFileURL } from "node:url";
 import {
+  DEFAULT_RUNTIME_REF,
   createClaudeCodeInstallCommand,
   createCompletionMessage,
   createInstallPlan,
+  createRuntimeCloneArgs,
   createZvecRepairCleanupCommand,
   createZvecRepairInstallCommand,
   defaultEmbeddingProvider,
@@ -24,6 +26,8 @@ test("@aionis/create parses defaults for the one-command installer", () => {
   const options = parseCreateAionisArgs([], {});
   assert.equal(options.dir, "Aionis");
   assert.equal(options.repo, "https://github.com/ostinatocc/Aionis.git");
+  assert.equal(options.branch, DEFAULT_RUNTIME_REF);
+  assert.doesNotMatch(DEFAULT_RUNTIME_REF, /^(main|master|latest|HEAD)$/i);
   assert.equal(options.provider, "none");
   assert.equal(options.quickstart, "none");
   assert.equal(options.profile, "core");
@@ -38,6 +42,15 @@ test("@aionis/create parses defaults for the one-command installer", () => {
   assert.equal(options.claudeCodeScopeFrom, "workspace");
   assert.equal(options.claudeCodeMcpName, "aionis-local");
   assert.equal(options.claudeCodeSkipMcp, false);
+  assert.deepEqual(createRuntimeCloneArgs(options, "/tmp/Aionis"), [
+    "clone",
+    "--depth",
+    "1",
+    "--branch",
+    DEFAULT_RUNTIME_REF,
+    "https://github.com/ostinatocc/Aionis.git",
+    "/tmp/Aionis",
+  ]);
 });
 
 test("@aionis/create full-local profile composes existing local integration flags", () => {
@@ -49,7 +62,7 @@ test("@aionis/create full-local profile composes existing local integration flag
   assert.equal(options.withZvecAnn, true);
   assert.equal(options.withClaudeCode, false);
   assert.deepEqual(createInstallPlan(options), [
-    "clone https://github.com/ostinatocc/Aionis.git -> .aionis-runtime",
+    `clone https://github.com/ostinatocc/Aionis.git @ ${DEFAULT_RUNTIME_REF} -> .aionis-runtime`,
     "npm install",
     "npm run -s build",
     "print AIFS file-surface setup commands",
@@ -98,6 +111,15 @@ test("@aionis/create parses explicit Runtime, SDK, and quickstart options", () =
   assert.equal(options.dir, "my-aionis");
   assert.equal(options.repo, "https://example.test/Aionis.git");
   assert.equal(options.branch, "main");
+  assert.deepEqual(createRuntimeCloneArgs(options, "/tmp/custom-aionis"), [
+    "clone",
+    "--depth",
+    "1",
+    "--branch",
+    "main",
+    "https://example.test/Aionis.git",
+    "/tmp/custom-aionis",
+  ]);
   assert.equal(options.provider, "openai");
   assert.equal(options.apiKey, "sk-test");
   assert.equal(options.quickstart, "http");
@@ -289,7 +311,7 @@ test("@aionis/create does not rewrite Runtime port for remote Claude Code endpoi
 test("@aionis/create install plan includes Runtime install, Runtime build, and selected verification flow", () => {
   const plan = createInstallPlan(parseCreateAionisArgs(["--quickstart", "multi-agent"]));
   assert.deepEqual(plan, [
-    "clone https://github.com/ostinatocc/Aionis.git -> Aionis",
+    `clone https://github.com/ostinatocc/Aionis.git @ ${DEFAULT_RUNTIME_REF} -> Aionis`,
     "npm install",
     "npm run -s build",
     "skip AIFS file surface",
@@ -303,7 +325,7 @@ test("@aionis/create install plan includes Runtime install, Runtime build, and s
 test("@aionis/create default install plan installs without running an optional verification flow", () => {
   const plan = createInstallPlan(parseCreateAionisArgs([]));
   assert.deepEqual(plan, [
-    "clone https://github.com/ostinatocc/Aionis.git -> Aionis",
+    `clone https://github.com/ostinatocc/Aionis.git @ ${DEFAULT_RUNTIME_REF} -> Aionis`,
     "npm install",
     "npm run -s build",
     "skip AIFS file surface",
@@ -330,7 +352,7 @@ test("@aionis/create verification flow env keeps provider settings", () => {
 test("@aionis/create install plan can include AIFS", () => {
   const plan = createInstallPlan(parseCreateAionisArgs(["--with-aifs", "--skip-quickstart"]));
   assert.deepEqual(plan, [
-    "clone https://github.com/ostinatocc/Aionis.git -> Aionis",
+    `clone https://github.com/ostinatocc/Aionis.git @ ${DEFAULT_RUNTIME_REF} -> Aionis`,
     "npm install",
     "npm run -s build",
     "print AIFS file-surface setup commands",
@@ -349,7 +371,7 @@ test("@aionis/create install plan treats Zvec as an installed and verified optio
   ]));
 
   assert.deepEqual(plan, [
-    "clone https://github.com/ostinatocc/Aionis.git -> Aionis",
+    `clone https://github.com/ostinatocc/Aionis.git @ ${DEFAULT_RUNTIME_REF} -> Aionis`,
     "npm install",
     "npm run -s build",
     "skip AIFS file surface",
