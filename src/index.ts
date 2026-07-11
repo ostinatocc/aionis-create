@@ -32,7 +32,7 @@ export type CreateAionisOptions = {
 
 const DEFAULT_REPO = "https://github.com/ostinatocc/Aionis.git";
 const DEFAULT_DIR = "Aionis";
-export const DEFAULT_RUNTIME_REF = "v0.3.4";
+export const DEFAULT_RUNTIME_REF = "v0.3.5";
 const DEFAULT_CLAUDE_CODE_BASE_URL = "http://127.0.0.1:3101";
 const MIN_NODE_VERSION = "22.5.0";
 const ZVEC_PACKAGE = "@zvec/zvec";
