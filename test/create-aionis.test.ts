@@ -6,6 +6,7 @@ import test from "node:test";
 import { pathToFileURL } from "node:url";
 import {
   DEFAULT_RUNTIME_REF,
+  MIN_NODE_VERSION,
   createClaudeCodeInstallCommand,
   createCompletionMessage,
   createInstallPlan,
@@ -24,6 +25,8 @@ import {
 
 test("@aionis/create parses defaults for the one-command installer", () => {
   const options = parseCreateAionisArgs([], {});
+  assert.equal(DEFAULT_RUNTIME_REF, "v0.3.6");
+  assert.equal(MIN_NODE_VERSION, "22.13.0");
   assert.equal(options.dir, "Aionis");
   assert.equal(options.repo, "https://github.com/ostinatocc/Aionis.git");
   assert.equal(options.branch, DEFAULT_RUNTIME_REF);

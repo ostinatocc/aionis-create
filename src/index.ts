@@ -32,9 +32,9 @@ export type CreateAionisOptions = {
 
 const DEFAULT_REPO = "https://github.com/ostinatocc/Aionis.git";
 const DEFAULT_DIR = "Aionis";
-export const DEFAULT_RUNTIME_REF = "v0.3.5";
+export const DEFAULT_RUNTIME_REF = "v0.3.6";
 const DEFAULT_CLAUDE_CODE_BASE_URL = "http://127.0.0.1:3101";
-const MIN_NODE_VERSION = "22.5.0";
+export const MIN_NODE_VERSION = "22.13.0";
 const ZVEC_PACKAGE = "@zvec/zvec";
 const ZVEC_VERSION = "0.5.0";
 const ZVEC_PACKAGE_SPEC = `${ZVEC_PACKAGE}@${ZVEC_VERSION}`;
@@ -321,7 +321,7 @@ function ensureNodeVersion(): void {
     throw new Error(`Aionis Lite requires Node >= ${MIN_NODE_VERSION}. Current Node is ${process.versions.node}.`);
   }
   if (!hasNodeSqliteSupport()) {
-    throw new Error("Aionis Lite requires Node's built-in node:sqlite module. Upgrade to a Node 22 build that includes node:sqlite.");
+    throw new Error(`Aionis Lite requires Node >= ${MIN_NODE_VERSION} with the built-in node:sqlite module.`);
   }
 }
 
