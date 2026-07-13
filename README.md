@@ -14,6 +14,10 @@ Source repositories:
 - AIFS package: [ostinatocc/aionis-aifs](https://github.com/ostinatocc/aionis-aifs)
 - Claude Code plugin: [ostinatocc/aionis-claude-code](https://github.com/ostinatocc/aionis-claude-code)
 
+`@aionis/create@0.3.8` installs Runtime `v0.3.6` by default and requires
+Node.js `>=22.13.0`. Pass `--branch <ref>` only when you intentionally need a
+different Runtime branch or tag.
+
 Run:
 
 ```bash
