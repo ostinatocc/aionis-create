@@ -14,7 +14,7 @@ Source repositories:
 - AIFS package: [ostinatocc/aionis-aifs](https://github.com/ostinatocc/aionis-aifs)
 - Claude Code plugin: [ostinatocc/aionis-claude-code](https://github.com/ostinatocc/aionis-claude-code)
 
-`@aionis/create@0.3.8` installs Runtime `v0.3.6` by default and requires
+`@aionis/create@0.3.9-rc.1` installs Runtime `v0.4.0-rc.1` by default and requires
 Node.js `>=22.13.0`. Pass `--branch <ref>` only when you intentionally need a
 different Runtime branch or tag.
 
@@ -35,6 +35,28 @@ API keys with hidden terminal input, then delegates the install to this package.
 
 The default run installs Aionis and prepares the Runtime for Agent integration.
 It does not run optional verification flows by default.
+
+## Verified Continuity with a real project check
+
+Register the command that already decides whether the project is acceptable:
+
+```bash
+npx @aionis/create@latest .aionis-runtime \
+  --provider none \
+  --verify-command "npm test" \
+  --project-dir .
+```
+
+`--verify-command` is explicit opt-in. When selected, setup enables Runtime
+verifier execution, writes a content-bound `project-check` definition and
+command wrapper outside the Agent project, binds the generated AgentSession
+starter to the exact SDK source owned by the installed Runtime, and prints both
+the starter path and `required_verifier_id`. It never creates an always-pass
+verifier.
+
+After starting Runtime, run the printed starter command. A passing project
+closes the episode as `completed`; a failing project returns `continue` with
+the current Runtime-owned state still available to the next Agent turn.
 
 Install with OpenAI-compatible embeddings:
 

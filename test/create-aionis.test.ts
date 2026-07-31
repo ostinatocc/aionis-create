@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -7,10 +8,13 @@ import { pathToFileURL } from "node:url";
 import {
   DEFAULT_RUNTIME_REF,
   MIN_NODE_VERSION,
+  assertRuntimeAgentSessionAvailable,
+  createAgentSessionStarterCommand,
   createClaudeCodeInstallCommand,
   createCompletionMessage,
   createInstallPlan,
   createRuntimeCloneArgs,
+  createVerifierOnboarding,
   createZvecRepairCleanupCommand,
   createZvecRepairInstallCommand,
   defaultEmbeddingProvider,
@@ -25,7 +29,7 @@ import {
 
 test("@aionis/create parses defaults for the one-command installer", () => {
   const options = parseCreateAionisArgs([], {});
-  assert.equal(DEFAULT_RUNTIME_REF, "v0.3.6");
+  assert.equal(DEFAULT_RUNTIME_REF, "v0.4.0-rc.1");
   assert.equal(MIN_NODE_VERSION, "22.13.0");
   assert.equal(options.dir, "Aionis");
   assert.equal(options.repo, "https://github.com/ostinatocc/Aionis.git");
@@ -45,6 +49,8 @@ test("@aionis/create parses defaults for the one-command installer", () => {
   assert.equal(options.claudeCodeScopeFrom, "workspace");
   assert.equal(options.claudeCodeMcpName, "aionis-local");
   assert.equal(options.claudeCodeSkipMcp, false);
+  assert.equal(options.verifierCommand, null);
+  assert.equal(options.projectDir, process.cwd());
   assert.deepEqual(createRuntimeCloneArgs(options, "/tmp/Aionis"), [
     "clone",
     "--depth",
@@ -68,6 +74,7 @@ test("@aionis/create full-local profile composes existing local integration flag
     `clone https://github.com/ostinatocc/Aionis.git @ ${DEFAULT_RUNTIME_REF} -> .aionis-runtime`,
     "npm install",
     "npm run -s build",
+    "skip project verifier registration",
     "print AIFS file-surface setup commands",
     "install and verify Zvec ANN sidecar",
     "skip verification flow",
@@ -273,6 +280,106 @@ test("@aionis/create writes optional Zvec ANN env when requested", () => {
   assert.match(env, /RECALL_ZVEC_PATH="\.aionis\/zvec-ann"/);
 });
 
+test("@aionis/create turns an explicit project command into a real Runtime-owned verifier and AgentSession starter", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "aionis-create-verifier-"));
+  const projectDir = path.join(root, "project");
+  const targetDir = path.join(root, "runtime");
+  fs.mkdirSync(projectDir);
+  fs.mkdirSync(targetDir);
+  fs.writeFileSync(path.join(targetDir, ".env.example"), [
+    "EMBEDDING_PROVIDER=none",
+    "RUNTIME_VERIFIER_EXECUTION_ENABLED=false",
+    "",
+  ].join(os.EOL));
+  fs.writeFileSync(path.join(projectDir, "state.txt"), "pass\n", "utf8");
+  fs.writeFileSync(path.join(projectDir, "verify.mjs"), [
+    'import fs from "node:fs";',
+    'process.exit(fs.readFileSync("state.txt", "utf8") === "pass\\n" ? 0 : 1);',
+    "",
+  ].join(os.EOL));
+
+  try {
+    const options = parseCreateAionisArgs([
+      targetDir,
+      "--provider",
+      "none",
+      "--verify-command",
+      `${JSON.stringify(process.execPath)} verify.mjs`,
+      "--project-dir",
+      projectDir,
+    ], {});
+    const onboarding = createVerifierOnboarding(targetDir, options, {
+      PATH: process.env.PATH,
+    });
+    assert.ok(onboarding);
+    assert.equal(onboarding.requiredVerifierId, "project-check");
+    assert.equal(path.relative(projectDir, onboarding.wrapperPath).startsWith(".."), true);
+    assert.equal(fs.statSync(onboarding.wrapperPath).mode & 0o777, 0o500);
+    assert.equal(fs.statSync(onboarding.definitionPath).mode & 0o777, 0o400);
+    assert.match(fs.readFileSync(onboarding.starterPath, "utf8"), /required_verifier_id: requiredVerifierId/);
+    assert.match(fs.readFileSync(onboarding.starterPath, "utf8"), /src\/sdk\.ts/);
+    assert.equal(spawnSync(process.execPath, ["--check", onboarding.starterPath]).status, 0);
+
+    const pass = spawnSync(process.execPath, [onboarding.wrapperPath], {
+      env: { AIONIS_VERIFIER_SUBJECT_ROOT: projectDir },
+    });
+    assert.equal(pass.status, 0);
+    fs.writeFileSync(path.join(projectDir, "state.txt"), "fail\n", "utf8");
+    const fail = spawnSync(process.execPath, [onboarding.wrapperPath], {
+      env: { AIONIS_VERIFIER_SUBJECT_ROOT: projectDir },
+    });
+    assert.equal(fail.status, 1);
+
+    writeRuntimeEnv(targetDir, options, onboarding);
+    const env = fs.readFileSync(path.join(targetDir, ".env"), "utf8");
+    assert.match(env, /RUNTIME_VERIFIER_EXECUTION_ENABLED="true"/);
+    assert.match(env, /AIONIS_EPISODE_VERIFIERS_JSON=/);
+    assert.deepEqual(createAgentSessionStarterCommand(onboarding), {
+      command: "npm",
+      args: ["exec", "--", "tsx", onboarding.starterPath],
+      cwd: onboarding.runtimeDir,
+    });
+
+    const message = createCompletionMessage({
+      targetDir,
+      providerKey: "",
+      apiKey: null,
+      embeddingProvider: "none",
+      quickstartScript: null,
+      verifierOnboarding: onboarding,
+    });
+    assert.match(message, /Verified Continuity verifier: enabled/);
+    assert.match(message, /required_verifier_id: project-check/);
+    assert.match(message, /AgentSession starter:/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("@aionis/create rejects a Runtime ref that cannot run the generated AgentSession starter", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "aionis-create-runtime-contract-"));
+  const sdkDir = path.join(root, "src");
+  fs.mkdirSync(sdkDir);
+  try {
+    fs.writeFileSync(path.join(sdkDir, "sdk.ts"), "export const createAionisClient = () => ({});\n", "utf8");
+    assert.throws(
+      () => assertRuntimeAgentSessionAvailable(root),
+      /does not contain the Verified Continuity AgentSession contract/,
+    );
+    fs.writeFileSync(path.join(sdkDir, "sdk.ts"), [
+      "class AionisAgentSessionClient {}",
+      "class Client {",
+      "  readonly agentSession: AionisAgentSessionClient;",
+      "  constructor() { this.agentSession = new AionisAgentSessionClient(this); }",
+      "}",
+      "",
+    ].join(os.EOL), "utf8");
+    assert.doesNotThrow(() => assertRuntimeAgentSessionAvailable(root));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("@aionis/create aligns local Runtime port with Claude Code base URL", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aionis-create-env-claude-code-"));
   fs.writeFileSync(path.join(dir, ".env.example"), [
@@ -317,6 +424,7 @@ test("@aionis/create install plan includes Runtime install, Runtime build, and s
     `clone https://github.com/ostinatocc/Aionis.git @ ${DEFAULT_RUNTIME_REF} -> Aionis`,
     "npm install",
     "npm run -s build",
+    "skip project verifier registration",
     "skip AIFS file surface",
     "skip Zvec ANN sidecar",
     "npm run -s runtime:quickstart:multi-agent",
@@ -331,6 +439,7 @@ test("@aionis/create default install plan installs without running an optional v
     `clone https://github.com/ostinatocc/Aionis.git @ ${DEFAULT_RUNTIME_REF} -> Aionis`,
     "npm install",
     "npm run -s build",
+    "skip project verifier registration",
     "skip AIFS file surface",
     "skip Zvec ANN sidecar",
     "skip verification flow",
@@ -358,6 +467,7 @@ test("@aionis/create install plan can include AIFS", () => {
     `clone https://github.com/ostinatocc/Aionis.git @ ${DEFAULT_RUNTIME_REF} -> Aionis`,
     "npm install",
     "npm run -s build",
+    "skip project verifier registration",
     "print AIFS file-surface setup commands",
     "skip Zvec ANN sidecar",
     "skip verification flow",
@@ -377,6 +487,7 @@ test("@aionis/create install plan treats Zvec as an installed and verified optio
     `clone https://github.com/ostinatocc/Aionis.git @ ${DEFAULT_RUNTIME_REF} -> Aionis`,
     "npm install",
     "npm run -s build",
+    "skip project verifier registration",
     "skip AIFS file surface",
     "install and verify Zvec ANN sidecar at .aionis/zvec-ann",
     "skip verification flow",
@@ -446,7 +557,12 @@ test("@aionis/create completion message blocks misleading ready state without an
   assert.match(message, /Add your embedding key before using stored-memory recall/);
   assert.match(message, /Required key for stored-memory recall: OPENAI_API_KEY/);
   assert.match(message, /Health check: curl http:\/\/127\.0\.0\.1:3001\/health/);
-  assert.match(message, /HTTP: POST \/v1\/observe -> POST \/v1\/guide/);
+  assert.match(message, /SDK: createAionisClient.+agentSession\.begin/);
+  assert.match(
+    message,
+    /HTTP: POST \/v1\/observe \| \/v1\/guide \| \/v1\/feedback \| \/v1\/rehydrate \| \/v1\/forget/,
+  );
+  assert.doesNotMatch(message, /\/v1\/measure/);
   assert.match(message, /Selected verification flow was not run. Set the key first, then run: npm run -s runtime:quickstart:sdk/);
   assert.doesNotMatch(message, /Aionis is ready/);
   assert.match(message, /AIFS package: @aionis\/aifs/);
